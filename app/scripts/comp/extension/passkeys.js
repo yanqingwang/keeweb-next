@@ -477,7 +477,7 @@ function randomCredentialId() {
 }
 
 // Builds the PublicKeyCredential the extension hands back to the page.
-async function registerCredential({ options, origin, rpId }) {
+async function registerCredential({ options, origin, rpId, userVerified }) {
     const credentialId = randomCredentialId();
     const { coseKey, privateKeyPem } = await createCredential();
     const clientDataJson = buildClientDataJson({
@@ -487,10 +487,10 @@ async function registerCredential({ options, origin, rpId }) {
     });
     const authenticatorData = await buildAuthenticatorData({
         rpId,
-        // no UV: the user clicked "Allow", which is presence, not
-        // verification. Claiming otherwise would tell the site that a
-        // biometric or PIN check happened when none did.
-        flags: Flags.UP | Flags.BE | Flags.BS | Flags.AT,
+        // The UV bit claims the authenticator verified the user. The caller
+        // sets it only after LocalAuthentication confirmed Touch ID / Face ID
+        // (or the device password); a plain click is presence, not verification.
+        flags: Flags.UP | Flags.BE | Flags.BS | Flags.AT | (userVerified ? Flags.UV : 0),
         attested: { credentialId: base64UrlToBytes(credentialId), coseKey }
     });
     const attestationObject = cborEncodeAttestation(authenticatorData);

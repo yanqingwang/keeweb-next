@@ -1,6 +1,7 @@
 import * as kdbxweb from 'kdbxweb';
 import { Events } from 'framework/events';
 import { Launcher } from 'comp/launcher';
+import { NativeModules } from 'comp/launcher/native-modules';
 import { box as tweetnaclBox } from 'tweetnacl';
 import { PasswordGenerator } from 'util/generators/password-generator';
 import { GeneratorPresets } from 'comp/app/generator-presets';
@@ -452,10 +453,48 @@ function findPasskeyEntry(files, rpId, credentialId) {
     return findPasskeyEntries(files, rpId, [credentialId])[0];
 }
 
+function passkeyUserVerificationPolicy(value) {
+    if (value === 'discouraged') {
+        return 'discouraged';
+    }
+    if (value === 'required') {
+        return 'required';
+    }
+    return 'preferred';
+}
+
+// Check before showing the entry picker so a required-UV site fails fast on
+// platforms that cannot verify the user. Returns whether a prompt is available.
+async function passkeyUserVerificationSupport(policy) {
+    if (policy === 'discouraged') {
+        return false;
+    }
+    let supported = false;
+    try {
+        supported = !!(await NativeModules.hardwareCryptoSupported());
+    } catch {
+        supported = false;
+    }
+    if (!supported && policy === 'required') {
+        throw makeError(Errors.passkeyUserVerificationRequired);
+    }
+    return supported;
+}
+
+async function requestPasskeyUserVerification(rpId) {
+    try {
+        await NativeModules.hardwareAuthenticate(
+            Locale.extensionPasskeyVerifyPrompt.replace('{}', rpId)
+        );
+    } catch {
+        throw makeError(Errors.userRejected);
+    }
+}
+
 // Signing is an action the user should see: the picker shows up when there is
-// a choice to make, and a plain confirmation when there is not. That is also
-// what makes the UV flag honest — the assertion is only produced after the
-// user answered a prompt.
+// a choice to make, and a plain confirmation when there is not. The assertion
+// is produced only after the user answered this prompt; the UV bit is set
+// separately, and only after LocalAuthentication confirms the user's identity.
 async function pickPasskeyEntry(entries, origin, client) {
     // One signing prompt at a time: a page can fire several get() calls at
     // once, and stacked dialogs with the same text make one click approve an
@@ -956,11 +995,6 @@ const ProtocolHandlers = {
             ) {
                 throw makeError(Errors.passkeyUnknown);
             }
-            // UV is never set on our assertions, so a site asking for it would
-            // fail verification anyway: say so instead of pretending
-            if (options.authenticatorSelection?.userVerification === 'required') {
-                throw makeError(Errors.passkeyUserVerificationRequired);
-            }
             const effectiveDomain = effectiveDomainOf(origin);
             const rpId = validateRpId(
                 options.rp && options.rp.id,
@@ -970,6 +1004,11 @@ const ProtocolHandlers = {
             if (!rpId) {
                 throw makeError(Errors.passkeyDomainMismatch);
             }
+
+            const userVerificationPolicy = passkeyUserVerificationPolicy(
+                options.authenticatorSelection?.userVerification
+            );
+            const canVerifyUser = await passkeyUserVerificationSupport(userVerificationPolicy);
 
             const files = getAvailableFiles(request);
             const client = getClient(request);
@@ -1008,7 +1047,16 @@ const ProtocolHandlers = {
 
             focusKeeWeb();
 
-            const credential = await registerCredential({ options, origin, rpId });
+            if (canVerifyUser) {
+                await requestPasskeyUserVerification(rpId);
+            }
+
+            const credential = await registerCredential({
+                options,
+                origin,
+                rpId,
+                userVerified: canVerifyUser
+            });
 
             const group = getPasskeyGroup(files);
             const entryFields = {
@@ -1059,9 +1107,6 @@ const ProtocolHandlers = {
             if (!checkChallenge(options.challenge)) {
                 throw makeError(Errors.passkeyUnknown);
             }
-            if (options.userVerification === 'required') {
-                throw makeError(Errors.passkeyUserVerificationRequired);
-            }
             const effectiveDomain = effectiveDomainOf(origin);
             const rpId = validateRpId(
                 options.rpId,
@@ -1071,6 +1116,9 @@ const ProtocolHandlers = {
             if (!rpId) {
                 throw makeError(Errors.passkeyDomainMismatch);
             }
+
+            const userVerificationPolicy = passkeyUserVerificationPolicy(options.userVerification);
+            const canVerifyUser = await passkeyUserVerificationSupport(userVerificationPolicy);
 
             const files = getAvailableFiles(request);
             const client = getClient(request);
@@ -1101,6 +1149,10 @@ const ProtocolHandlers = {
                 throw makeError(Errors.passkeyUnknown);
             }
 
+            if (canVerifyUser) {
+                await requestPasskeyUserVerification(rpId);
+            }
+
             const response = await assertCredential({
                 challenge: options.challenge,
                 origin,
@@ -1108,9 +1160,9 @@ const ProtocolHandlers = {
                 credentialId,
                 privateKeyPem,
                 userHandle,
-                // a click on the confirmation is presence, not verification:
-                // reporting UV here would be a false claim to the site
-                userVerified: false
+                // A click on the confirmation is presence, not verification:
+                // set UV only after LocalAuthentication actually succeeded.
+                userVerified: canVerifyUser
             });
 
             client.stats.passwordsRead++;

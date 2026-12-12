@@ -71,7 +71,7 @@ flowchart LR
   `Last-Modified` / 404 / 412 语义保持不变。
 * `kdbxweb` 2.0.4 → **2.1.1**（git fork 依赖 pako/xmldom 换成 registry 包）。
 * 新增浏览器测试（`test/src/util/kdbx-compat.js`）：KeePass 2.61 写出的 KDBX 4.1
-  可开可存；高于 4.1 的版本号被拒绝。`npm test` 全绿（86 passing）。
+  可开可存；高于 4.1 的版本号被拒绝。`npm test` 全绿（113 passing）。
 * Rust 集成测试（`src-tauri/tests/webdav_mock.rs`）：本地 mock 服务器验证
   PUT 带 `Content-Length`（非 chunked）、Basic 认证头、响应头/体回传。
 * 补全壳的 `Launcher` API（窗口控制、剪贴板、配置存储、更新器置为禁用，
@@ -160,8 +160,11 @@ flowchart LR
   `s3.amazonaws.com` 一类的私有后缀）判定，因此租户站点不能冒充同一后缀下的
   其他站点。裸 TLD、公共后缀与 IP 字面量一律拒绝，域名末尾的点会先归一化。
   challenge 至少 16 字节、user id 1–64 字节。
-* 断言**不置 UV 位**：用户按下「允许」只是 presence，不是生物特征/PIN 验证。
-  站点要求 `userVerification: 'required'` 时会明确报错，而不是谎报已验证。
+* 用户验证（UV）：macOS 桌面壳在通行密钥确认框之后会再调用系统
+  LocalAuthentication（Touch ID 或登录密码）；验证成功后才把 UV 位置 1。
+  站点要求 `userVerification: 'required'` 时，如果没有可用的系统验证
+  （Web 版、Linux/Windows），会明确报错而不是谎报已验证。
+  `userVerification: 'discouraged'` 的请求不弹系统验证，也不置 UV 位。
 * 只实现 ES256（P-256 + SHA-256）与 `fmt: none` 的 attestation。要求
   `attestation: direct`、或只提供 RS256/EdDSA 的站点无法使用。
 
@@ -208,8 +211,29 @@ npm test                                     # 浏览器测试（需要 CHROME_B
 * CI 在 `macos-latest`（Apple Silicon）原生编译并出 dmg/app 包
   （`.github/workflows/build-next.yml`；Intel 版省略以省 macOS 分钟数）。
 
-未迁移的 macOS 专属能力：Touch ID / 硬件加密存储（原 Electron
-hardware-crypto）、auto-type、全局快捷键。
+### Touch ID / 生物识别快速解锁
+
+macOS 设置 → 通用 → Touch ID 可选择 `memory` 或 `file`：
+
+* `memory`：主密码用应用级 AES 密钥加密后只留在进程内存，退出应用即失效；
+  默认保留 30 分钟到 7 天。
+* `file`：加密后的主密码写入本地应用配置，重启后仍可快速解锁；
+  默认保留 30 分钟到 1 年。
+* 解锁时应用调用系统 LocalAuthentication 弹出 Touch ID / 登录密码验证，
+  验证通过后才解密主密码并交给 `kdbxweb`。KDBX 文件本身和打开流程不变，
+  取消验证会回到输入主密码。
+* 关闭 Touch ID 会删除应用级密钥；再次开启后，旧数据库需要用主密码打开一次，
+  以便用新密钥重新加密主密码。
+
+当前发行包是 ad-hoc 签名。macOS 不允许这类构建使用 Data Protection Keychain
+（`errSecMissingEntitlement` / `-34018`），而 Secure Enclave 私钥又只能放在
+Data Protection Keychain 中，因此 AES 密钥存在登录钥匙串里，由
+LocalAuthentication 提供生物识别门禁。它比 Secure Enclave 方案弱：这个构建里
+登录钥匙串条目没有逐项 ACL，同一用户下的其他进程可能读取密钥；生物识别只是
+应用层门禁，不是硬件强制隔离。Android/iOS 的 Face ID
+不在这个桌面壳的范围内；macOS 上由系统选择可用的 Touch ID 或登录密码。
+
+未迁移的 macOS 专属能力：auto-type、全局快捷键。
 
 USB 设备 / YubiKey 同样未实现（原实现依赖 node-usb-detection、
 node-yubikey-chalresp 与 `ykman` CLI），设置中的 Devices 页面已隐藏。

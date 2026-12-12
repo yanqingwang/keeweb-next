@@ -76,8 +76,15 @@ class SettingsGeneralView extends View {
 
     constructor(model, options) {
         super(model, options);
+        this.hasDeviceOwnerAuth = false;
         this.listenTo(UpdateModel, 'change', this.render);
         this.listenTo(Events, 'theme-applied', this.render);
+        NativeModules.hardwareCryptoSupported().then((supported) => {
+            if (this.hasDeviceOwnerAuth !== supported) {
+                this.hasDeviceOwnerAuth = supported;
+                this.render();
+            }
+        });
     }
 
     render() {
@@ -144,7 +151,7 @@ class SettingsGeneralView extends View {
             titlebarStyle: AppSettingsModel.titlebarStyle,
             storageProviders,
             showReloadApp: Features.isStandalone,
-            hasDeviceOwnerAuth: Features.isDesktop && Features.isMac,
+            hasDeviceOwnerAuth: this.hasDeviceOwnerAuth,
             deviceOwnerAuth: AppSettingsModel.deviceOwnerAuth,
             deviceOwnerAuthTimeout: AppSettingsModel.deviceOwnerAuthTimeoutMinutes,
             disableOfflineStorage: AppSettingsModel.disableOfflineStorage,

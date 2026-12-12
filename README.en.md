@@ -73,11 +73,15 @@ flowchart LR
   RP ID must be the origin's effective domain or its registrable parent — the
   public suffix list (`tldts`, including private suffixes such as `github.io`)
   decides that, and bare TLDs, public suffixes and IP literals are refused.
-  Assertions never set the UV bit: a click on "Allow" is presence, not
-  verification, so sites asking for `userVerification: 'required'` get an
-  explicit error. Confirmation dialogs are serialised, the chosen entry is
-  re-resolved after the prompt, and passkey entries are hidden from
-  `get-logins`, the field picker and `set-login`.
+  User verification (UV) is reported only when it actually happened: the
+  macOS shell runs a LocalAuthentication check (Touch ID or the login
+  password) after the app confirmation, and only then sets the UV flag.
+  Sites asking for `userVerification: 'required'` get an explicit error on
+  platforms without native verification instead of a false claim;
+  `'discouraged'` prompts nothing and sets no UV bit. Confirmation dialogs
+  are serialised, the chosen entry is re-resolved after the prompt, and
+  passkey entries are hidden from `get-logins`, the field picker and
+  `set-login`.
 
 * Removed `desktop/`, Electron 13 and every electron/grunt packaging task;
   `package.json` no longer carries Electron, native-modules or
@@ -93,7 +97,7 @@ flowchart LR
   packages).
 * New browser tests (`test/src/util/kdbx-compat.js`): the KDBX 4.1 header
   KeePass 2.61 writes opens and saves; versions above 4.1 are refused.
-  `npm test` is green (86 passing).
+  `npm test` is green (113 passing).
 * Rust integration tests (`src-tauri/tests/webdav_mock.rs`): a local mock
   server proves the PUT carries `Content-Length` (not chunked), the Basic
   auth header, and the response headers/body round-trip.
@@ -105,7 +109,7 @@ flowchart LR
   round of mobile UI adaptation.
 * Official browser-extension pairing for autofill (KeePassXC-Browser over
   native messaging already works).
-* Auto-update, tray, global shortcuts, auto-type: Electron-era features, not
+* Auto-update, global shortcuts, auto-type: Electron-era features, not
   migrated yet.
 
 ## Build
@@ -148,8 +152,32 @@ binary):
 * CI builds natively on `macos-14` (Apple Silicon) and `macos-13` (Intel) and
   produces dmg/app bundles (`.github/workflows/build-next.yml`).
 
-Not migrated yet: Touch ID / hardware-crypto storage (the Electron
-hardware-crypto module), auto-type, global shortcuts, tray.
+### Touch ID / biometric quick unlock
+
+Settings → General → Touch ID offers `memory` or `file`:
+
+* `memory` — the master password is encrypted with an app-wide AES key and
+  kept in process memory only; it is gone when the app quits. Retained for
+  30 minutes to 7 days.
+* `file` — the encrypted master password goes to the local app config and
+  survives a restart. Retained for 30 minutes to 1 year.
+* Unlocking calls LocalAuthentication (Touch ID or the login password), and
+  only a successful check releases the master password to `kdbxweb`. The
+  KDBX file and the open flow are unchanged; cancelling the prompt falls
+  back to typing the master password.
+* Turning Touch ID off deletes the app-wide key; after turning it back on,
+  each database has to be opened once with its master password so it can be
+  re-encrypted with the new key.
+
+The shipped build is ad-hoc signed. macOS refuses the Data Protection
+Keychain (`errSecMissingEntitlement` / `-34018`) for such builds, and Secure
+Enclave keys can only live there, so the AES key sits in the login keychain
+and LocalAuthentication provides the biometric gate. That is weaker than a
+Secure Enclave-backed key: the login-keychain item has no per-item ACL in
+this build, so another process running as the same user could read it. The
+biometric check is an app-level gate, not hardware-enforced isolation.
+
+Not migrated yet: auto-type, global shortcuts.
 
 ## Install (Arch Linux)
 

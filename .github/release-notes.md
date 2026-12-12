@@ -1,5 +1,15 @@
 KeeWeb Next — KeeWeb in the system WebView, with a Tauri 2 shell.
 
+**In 0.1.4 — biometric quick unlock and honest passkey user verification**
+
+- macOS Touch ID / system-password quick unlock for KDBX master passwords,
+  with in-memory and on-disk retention modes. The database format is unchanged;
+  cancelling the biometric prompt falls back to the master password.
+- Passkey registration and login report WebAuthn user verification only after a
+  real macOS Touch ID / login-password check. Sites that require
+  `userVerification: "required"` are refused instead of being told the user was
+  verified on platforms without native verification.
+
 **In 0.1.3 — password filling behaves like KeePassXC**
 
 - `get-logins` now answers with every matching entry (capped at 30) instead of

@@ -5,6 +5,67 @@ pub mod browser_bridge;
 #[path = "browser_socket.rs"]
 pub mod browser_socket;
 
+#[cfg(target_os = "macos")]
+pub mod hardware_crypto;
+
+#[cfg(not(target_os = "macos"))]
+pub mod hardware_crypto {
+    use serde::{Deserialize, Serialize};
+
+    #[derive(Debug, Deserialize)]
+    pub struct ProtectedValueData {
+        #[allow(dead_code)]
+        pub data: Vec<u8>,
+        #[allow(dead_code)]
+        pub salt: Vec<u8>,
+    }
+
+    #[derive(Debug, Serialize)]
+    pub struct WrappedValue {
+        pub data: Vec<u8>,
+        pub salt: Vec<u8>,
+    }
+
+    #[derive(Debug, Serialize)]
+    pub struct HardwareStatus {
+        pub available: bool,
+        pub biometry_type: &'static str,
+        pub error: Option<&'static str>,
+    }
+
+    #[tauri::command]
+    pub fn hardware_crypto_status() -> HardwareStatus {
+        HardwareStatus {
+            available: false,
+            biometry_type: "none",
+            error: Some("Touch ID is only supported on macOS"),
+        }
+    }
+
+    #[tauri::command]
+    pub async fn hardware_authenticate(_prompt: Option<String>) -> Result<(), String> {
+        Err("Touch ID is only supported on macOS".to_string())
+    }
+
+    #[tauri::command]
+    pub async fn hardware_encrypt(_value: ProtectedValueData) -> Result<WrappedValue, String> {
+        Err("Touch ID is only supported on macOS".to_string())
+    }
+
+    #[tauri::command]
+    pub async fn hardware_decrypt(
+        _value: ProtectedValueData,
+        _touch_id_prompt: Option<String>,
+    ) -> Result<WrappedValue, String> {
+        Err("Touch ID is only supported on macOS".to_string())
+    }
+
+    #[tauri::command]
+    pub fn hardware_crypto_delete_key() -> Result<(), String> {
+        Ok(())
+    }
+}
+
 #[cfg(mobile)]
 mod browser_bridge {
     use serde_json::Value;
@@ -250,6 +311,11 @@ pub fn run() {
         open_url,
         config_store::config_load,
         config_store::config_save,
+        hardware_crypto::hardware_crypto_status,
+        hardware_crypto::hardware_authenticate,
+        hardware_crypto::hardware_encrypt,
+        hardware_crypto::hardware_decrypt,
+        hardware_crypto::hardware_crypto_delete_key,
         browser_bridge::browser_rpc_reply,
         browser_bridge::set_browser_integration,
         fs_ops::file_read,

@@ -174,10 +174,39 @@ describe('Passkeys', () => {
             expect(credential.response.response.attestationObject).to.be.a('string');
             expect(credential.response.response.clientDataJSON).to.be.a('string');
             // the flags byte sits right after the rpIdHash: UP|BE|BS|AT, and
-            // never UV, because a click on "Allow" is presence only
+            // no UV unless the caller says a biometric/PIN check succeeded
             const flags = base64UrlToBytes(credential.response.response.authenticatorData)[32];
             expect(flags & 0x04).to.equal(0);
             expect(flags & 0x01).to.equal(0x01);
+        });
+
+        it('sets the UV flag on registration only when the user was verified', async () => {
+            const options = {
+                challenge: base64UrlOf(32),
+                user: { id: base64UrlOf(16), name: 'user@example.com' },
+                rp: { id: rpId, name: 'Example' }
+            };
+            const verified = await registerCredential({
+                options,
+                origin,
+                rpId,
+                userVerified: true
+            });
+            const unverified = await registerCredential({
+                options,
+                origin,
+                rpId,
+                userVerified: false
+            });
+            const verifiedFlags = base64UrlToBytes(
+                verified.response.response.authenticatorData
+            )[32];
+            const unverifiedFlags = base64UrlToBytes(
+                unverified.response.response.authenticatorData
+            )[32];
+
+            expect(verifiedFlags & 0x04).to.equal(0x04);
+            expect(unverifiedFlags & 0x04).to.equal(0);
         });
 
         it('signs an assertion that verifies against the registered key', async () => {

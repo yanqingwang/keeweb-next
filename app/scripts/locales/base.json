@@ -746,6 +746,7 @@
   "extensionPasskeyOriginNotAllowed": "Passkeys are only allowed for https pages and localhost",
   "extensionPasskeyDomainMismatch": "The page domain does not match the relying party",
   "extensionPasskeyUnknownError": "The passkey request could not be completed",
+  "extensionPasskeyVerifyPrompt": "verify your identity for {}",
   "extensionPasskeyUserVerificationRequired": "This site requires user verification, which KeeWeb cannot provide",
   "extensionErrorAlertDisplayed": "Cannot ask a question now because there's another dialog displayed, please try again",
   "extensionConnectHeader": "Extension data exchange",

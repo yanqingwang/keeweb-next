@@ -1,6 +1,2 @@
-ddb574db6ffa3aba4abd1141e3b530db7034e6537ff749fe52df7224667b300c  release/KeeWeb Next-0.1.3-1.x86_64.rpm
-898d98e7a5d721697143ffff96b555bd11401e373a1ba1912dd9cda8b0bb41fd  release/keeweb-next-0.1.3-4-x86_64.pkg.tar.zst
-9da82f50ed93e60d0d3684f6bba3ef4304eaf49c5a9ba2cadc0837de8ca1d063  release/KeeWeb-Next_0.1.3_aarch64.app.zip
-7ed3e8ec2041d6e7d0c74fc993b7c1fddf2a3019b65e12e3875f33fca2896a29  release/KeeWeb-Next_0.1.3_aarch64.dmg
-8835dfdc2de7565736af6cc5c00d396ebb3edd604ae2286a0b697b9521291bbb  release/KeeWeb Next_0.1.3_amd64.AppImage
-2b89279812a3a07c92089c071ade030cba47f1e076ab8540af6378711d0dd59d  release/KeeWeb Next_0.1.3_amd64.deb
+015aff97ff9787960e0b75f9ecbf7442ee32decb184b14d1577abacd8f52ba1e  release/KeeWeb-Next_0.1.4_aarch64.dmg
+b344ee28f1cbdec599d4b8cf0f56d4112a1f0da181a1c7a816bc0f480383ad04  release/KeeWeb-Next_0.1.4_aarch64.app.zip

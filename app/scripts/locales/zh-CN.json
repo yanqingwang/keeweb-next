@@ -746,6 +746,7 @@
   "extensionPasskeyOriginNotAllowed": "通行密钥仅支持 https 页面和 localhost",
   "extensionPasskeyDomainMismatch": "页面域名与依赖方不匹配",
   "extensionPasskeyUnknownError": "无法完成通行密钥请求",
+  "extensionPasskeyVerifyPrompt": "验证身份以使用 {} 的通行密钥",
   "extensionPasskeyUserVerificationRequired": "该站点要求用户验证，KeeWeb 无法提供",
   "extensionErrorAlertDisplayed": "现在无法提问，因为显示了另一个对话框，请重试",
   "extensionConnectHeader": "扩展数据交换",

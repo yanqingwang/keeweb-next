@@ -1,10 +1,39 @@
 // The Electron build hosted a separate Node process for Argon2, the keyboard
 // emulation used by auto-type, and YubiKey access. The webview shell does not:
-// Argon2 runs in WebAssembly, and the desktop-only features are off. The
-// object keeps the API the rest of the app imports, so no feature probes have
-// to change, and every call either does nothing or fails in the open rather
-// than pretending to have done the work.
+// Argon2 runs in WebAssembly, and most desktop-only features are off. Touch ID
+// quick unlock is the exception: on macOS the Tauri side stores a random
+// Keychain-protected key and uses it to wrap each database's master password.
+import * as kdbxweb from 'kdbxweb';
+import { invoke, isTauri } from 'util/tauri';
+
 const unsupported = (what) => () => Promise.reject(new Error(`${what} is not supported`));
+
+const toProtected = ({ data, salt }) =>
+    new kdbxweb.ProtectedValue(new Uint8Array(data).buffer, new Uint8Array(salt).buffer);
+
+const toError = (err) => {
+    if (err instanceof Error) {
+        return err;
+    }
+    if (err && typeof err.message === 'string') {
+        return new Error(err.message);
+    }
+    return new Error(typeof err === 'string' ? err : String(err));
+};
+
+const invokeHardware = (command, args) => {
+    if (!isTauri) {
+        return Promise.reject(new Error('Touch ID is only supported in the desktop app'));
+    }
+    return invoke(command, args).then(toProtected, (err) => Promise.reject(toError(err)));
+};
+
+const invokeHardwareVoid = (command, args) => {
+    if (!isTauri) {
+        return Promise.reject(new Error('Touch ID is only supported in the desktop app'));
+    }
+    return invoke(command, args).catch((err) => Promise.reject(toError(err)));
+};
 
 const NativeModules = {
     startHost: () => Promise.resolve(),
@@ -25,9 +54,25 @@ const NativeModules = {
     yubiKeyCancelChallengeResponse: () => {},
 
     argon2: unsupported('native Argon2'),
-    hardwareCryptoDeleteKey: async () => {},
-    hardwareEncrypt: unsupported('hardware encryption'),
-    hardwareDecrypt: unsupported('hardware decryption'),
+    hardwareCryptoSupported: () =>
+        isTauri
+            ? invoke('hardware_crypto_status').then(
+                  (status) => !!status.available,
+                  () => false
+              )
+            : Promise.resolve(false),
+    hardwareCryptoDeleteKey: () =>
+        isTauri ? invoke('hardware_crypto_delete_key').catch(() => {}) : Promise.resolve(),
+    hardwareAuthenticate: (prompt) => invokeHardwareVoid('hardware_authenticate', { prompt }),
+    hardwareEncrypt: (value) =>
+        invokeHardware('hardware_encrypt', {
+            value: { data: Array.from(value.value), salt: Array.from(value.salt) }
+        }),
+    hardwareDecrypt: (value, touchIdPrompt) =>
+        invokeHardware('hardware_decrypt', {
+            value: { data: Array.from(value.value), salt: Array.from(value.salt) },
+            touchIdPrompt
+        }),
 
     kbdGetActiveWindow: unsupported('keyboard emulation'),
     kbdGetActivePid: unsupported('keyboard emulation'),

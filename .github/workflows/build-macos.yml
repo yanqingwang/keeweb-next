@@ -1,0 +1,74 @@
+name: Build macOS
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: build-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shell:
+    name: Shell (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install dependencies
+        env:
+          npm_config_userconfig: /dev/null
+          npm_config_allow_git: all
+          npm_config_allow_remote: all
+        run: npm ci --allow-git=all --allow-remote=all
+      - name: Build web
+        run: npm run build:web
+      - name: Prepare native messaging host
+        run: node scripts/prepare-browser-host.mjs
+      - name: Configure Apple signing
+        env:
+          SRC_CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          SRC_CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          SRC_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          SRC_APPLE_ID: ${{ secrets.APPLE_ID }}
+          SRC_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          SRC_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$SRC_CERT" ]; then
+            echo "no APPLE_CERTIFICATE secret; Tauri stays ad-hoc"
+            exit 0
+          fi
+          {
+            echo "APPLE_CERTIFICATE<<EOF"
+            echo "$SRC_CERT"
+            echo "EOF"
+            echo "APPLE_CERTIFICATE_PASSWORD=$SRC_CERT_PASSWORD"
+            echo "APPLE_SIGNING_IDENTITY=$SRC_SIGNING_IDENTITY"
+            echo "APPLE_ID=$SRC_APPLE_ID"
+            echo "APPLE_PASSWORD=$SRC_APPLE_PASSWORD"
+            echo "APPLE_TEAM_ID=$SRC_TEAM_ID"
+          } >> "$GITHUB_ENV"
+      - name: Build shell
+        run: npx tauri build --bundles dmg,app
+      - name: Sign macOS app
+        run: |
+          if [ -n "${APPLE_CERTIFICATE:-}" ]; then
+            echo "APPLE_CERTIFICATE set -> Tauri signed + notarized; skipping"
+            exit 0
+          fi
+          APP=$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n1)
+          DMG=$(find src-tauri/target/release/bundle -maxdepth 2 -name '*.dmg' | head -n1)
+          codesign --force --deep --sign - "$APP"
+          if [ -n "$DMG" ]; then
+            hdiutil create -volname "KeeWeb Next" -srcfolder "$APP" -ov -format UDZO "$DMG"
+          fi
+      - name: Test (Rust)
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - uses: actions/upload-artifact@v7
+        with:
+          name: keeweb-next-macos
+          path: src-tauri/target/release/bundle/**
+          if-no-files-found: error

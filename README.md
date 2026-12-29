@@ -208,8 +208,10 @@ npm test                                     # 浏览器测试（需要 CHROME_B
 * 拖拽：`titlebarStyle: hidden` 下的拖动条带带 `data-tauri-drag-region`。
 * 图标：`icon.icns` 随包安装。
 * 设置持久化在 `~/Library/Application Support/info.keeweb.next/config/`。
-* CI 在 `macos-latest`（Apple Silicon）原生编译并出 dmg/app 包
-  （`.github/workflows/build-next.yml`；Intel 版省略以省 macOS 分钟数）。
+* 本地脚本 `build-macos.sh` 在 Apple Silicon 上原生编译并出 dmg/app 包。
+  托管 macOS Runner 容量不足，macOS 构建由
+  `.github/workflows/build-macos.yml` 手动触发；主 CI 构建 Web、Linux 和
+  Windows。
 
 ### Touch ID / 生物识别快速解锁
 

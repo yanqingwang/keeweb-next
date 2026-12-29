@@ -1,2 +1,2 @@
-b7cfcfffc017067d301572f9690e36529f85a83f3f3789adffdd66051a6b7ad9  release/KeeWeb-Next_0.1.4_aarch64.dmg
-e8c08f36d0303219777c039bedbb01a73b78c8a9f3bfe8a6951dffa2c3d75e8f  release/KeeWeb-Next_0.1.4_aarch64.app.zip
+4781c2b687d250d62ca0a3e9ad7c2ccd8dc632a9ee9a29773034d1ae9131d3e3  release/KeeWeb-Next_0.1.4_aarch64.dmg
+670ffe46458743a5e4e4dd7cfb695e464c0902f9101d67b68b14d0ceac8875a5  release/KeeWeb-Next_0.1.4_aarch64.app.zip

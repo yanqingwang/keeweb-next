@@ -49,18 +49,20 @@ jobs:
     name: Shell (${{ matrix.os }})
     strategy:
       fail-fast: false
-      # macos-13 (Intel) is not in the matrix: GitHub's Intel runners are
-      # scarce and a queued job there blocked the whole workflow for hours.
-      # macOS builds target Apple Silicon (macos-latest); Intel users can build
-      # from source with the same workflow.
       matrix:
         include:
           - os: ubuntu-22.04
             bundles: deb,rpm,appimage
+            optional: false
           - os: macos-latest
             bundles: dmg,app
+            optional: true
           - os: windows-latest
             bundles: msi,nsis
+            optional: false
+    # GitHub's Apple Silicon hosted runners can stay unavailable for long
+    # periods. Keep their build and artifacts, without blocking other releases.
+    continue-on-error: ${{ matrix.optional }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5

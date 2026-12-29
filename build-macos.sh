@@ -40,11 +40,21 @@ case "$ARCH" in
     x86_64) ARCH=x86_64 ;;
 esac
 BUNDLE=src-tauri/target/release/bundle
+APP="$BUNDLE/macos/KeeWeb Next.app"
+DMG="release/KeeWeb-Next_${VERSION}_${ARCH}.dmg"
+ZIP="release/KeeWeb-Next_${VERSION}_${ARCH}.app.zip"
+
+if [ -z "${APPLE_CERTIFICATE:-}" ]; then
+    codesign --force --deep --sign - "$APP"
+    codesign --verify --deep --strict "$APP"
+    hdiutil create -volname "KeeWeb Next" -srcfolder "$APP" \
+        -ov -format UDZO "$BUNDLE/dmg/KeeWeb Next_${VERSION}_${ARCH}.dmg"
+fi
 
 mkdir -p release
-cp "$BUNDLE/dmg/KeeWeb Next_${VERSION}_${ARCH}.dmg" "release/KeeWeb-Next_${VERSION}_${ARCH}.dmg"
-(cd "$BUNDLE/macos" && zip -qry "$OLDPWD/release/KeeWeb-Next_${VERSION}_${ARCH}.app.zip" "KeeWeb Next.app")
+cp "$BUNDLE/dmg/KeeWeb Next_${VERSION}_${ARCH}.dmg" "$DMG"
+(cd "$BUNDLE/macos" && zip -qry "$OLDPWD/$ZIP" "KeeWeb Next.app")
 
 echo
 ls -lh release/
-shasum -a 256 release/* | tee "release/SHA256SUMS.txt"
+shasum -a 256 "$DMG" "$ZIP" | tee "release/SHA256SUMS.txt"

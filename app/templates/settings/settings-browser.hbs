@@ -15,6 +15,48 @@
             <label for="settings__browser-native-check">{{res 'setBrowserNativeTitle'}}</label>
         </div>
         <p class="muted-color">{{res 'setBrowserNativeDesc'}}</p>
+        <h2>{{res 'setBrowserStatusHeading'}}</h2>
+        {{#if integrationStatus}}
+            <p class="muted-color">
+                {{#if integrationStatus.listening}}{{res 'setBrowserStatusListening'}}{{else}}{{res 'setBrowserStatusNotListening'}}{{/if}}
+            </p>
+            <table class="settings__browser-table">
+                <thead>
+                    <tr>
+                        <th>{{res 'setBrowserStatusBrowser'}}</th>
+                        <th>{{res 'setBrowserStatusManifest'}}</th>
+                        <th>{{res 'setBrowserStatusTarget'}}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{#each integrationStatus.manifests as |manifest|}}
+                        <tr>
+                            <td>{{manifest.browser}}</td>
+                            <td>
+                                {{#if manifest.present}}
+                                    {{#if manifest.ours}}
+                                        <span class="green-color">{{res 'setBrowserStatusManifestOurs'}}</span>
+                                    {{else}}
+                                        <span class="error-color">{{res 'setBrowserStatusManifestOther'}}</span>
+                                    {{/if}}
+                                {{else}}
+                                    <span class="error-color">{{res 'setBrowserStatusManifestMissing'}}</span>
+                                {{/if}}
+                            </td>
+                            <td>
+                                {{#if manifest.target_ok}}
+                                    <span class="green-color">{{manifest.target_path}}</span>
+                                {{else}}
+                                    <span class="error-color">{{manifest.target_path}}</span>
+                                {{/if}}
+                            </td>
+                        </tr>
+                    {{/each}}
+                </tbody>
+            </table>
+        {{else}}
+            <p class="muted-color">{{res 'setBrowserStatusUnavailable'}}</p>
+        {{/if}}
         <h2>{{res 'setBrowserRememberedHeading'}}</h2>
         <div class="settings__browser-remembered">
             <p>{{res 'setBrowserRememberedDesc'}}</p>

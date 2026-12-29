@@ -35,6 +35,10 @@ npx tauri build --bundles dmg,app
 
 VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
 ARCH=$(uname -m)
+case "$ARCH" in
+    arm64) ARCH=aarch64 ;;
+    x86_64) ARCH=x86_64 ;;
+esac
 BUNDLE=src-tauri/target/release/bundle
 
 mkdir -p release

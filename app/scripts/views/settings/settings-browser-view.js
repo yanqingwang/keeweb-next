@@ -35,6 +35,8 @@ class SettingsBrowserView extends View {
         super(model, options);
 
         this.listenTo(Events, 'browser-extension-sessions-changed', this.render);
+        this.integrationStatus = null;
+        this.integrationStatusLoading = false;
     }
 
     render() {
@@ -64,6 +66,10 @@ class SettingsBrowserView extends View {
             data.kpxcFirefox = Links.KpxcForFirefox;
             data.kpxcChrome = Links.KpxcForChrome;
             data.kpxcProject = Links.KpxcProject;
+            if (isTauri && !this.integrationStatus) {
+                this.loadIntegrationStatus();
+            }
+            data.integrationStatus = this.integrationStatus;
         } else if (BrowserExtensionConnector.isEnabled()) {
             data.extensionNames = ['KeeWeb Connect', 'KeePassXC-Browser'];
             data.settingsPerBrowser = this.getSettingsPerBrowser();
@@ -74,6 +80,24 @@ class SettingsBrowserView extends View {
             data.extensionDownloadLink = Links[`KWCFor${extensionBrowserFamily}`];
         }
         super.render(data);
+    }
+
+    loadIntegrationStatus() {
+        if (this.integrationStatusLoading) {
+            return;
+        }
+        this.integrationStatusLoading = true;
+        invoke('browser_integration_status')
+            .then((status) => {
+                this.integrationStatus = status;
+                this.integrationStatusLoading = false;
+                this.render();
+            })
+            .catch(() => {
+                this.integrationStatus = { listening: false, manifests: [] };
+                this.integrationStatusLoading = false;
+                this.render();
+            });
     }
 
     getSettingsPerBrowser() {
@@ -180,7 +204,12 @@ class SettingsBrowserView extends View {
         const enabled = e.target.checked;
         AppSettingsModel.nativeBrowserIntegration = enabled;
         if (isTauri) {
-            invoke('set_browser_integration', { enabled }).catch(() => {});
+            invoke('set_browser_integration', { enabled })
+                .then(() => {
+                    this.integrationStatus = null;
+                    this.loadIntegrationStatus();
+                })
+                .catch(() => {});
         }
     }
 

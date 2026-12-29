@@ -65,6 +65,7 @@ pub struct BrowserState {
     pub replies: Arc<Replies>,
     next_id: AtomicU64,
     enabled: AtomicBool,
+    listening: AtomicBool,
 }
 
 impl BrowserState {
@@ -73,6 +74,7 @@ impl BrowserState {
             replies,
             next_id: AtomicU64::new(1 << 40),
             enabled: AtomicBool::new(true),
+            listening: AtomicBool::new(false),
         }
     }
 
@@ -123,6 +125,7 @@ pub fn serve(app: tauri::AppHandle, state: Arc<BrowserState>) {
         eprintln!("[browser-bridge] cannot write endpoint file: {}", e);
         return;
     }
+    state.listening.store(true, Ordering::Relaxed);
     let mut connection_id = 0u64;
     let active = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     for stream in listener.incoming() {
@@ -261,6 +264,7 @@ pub struct ManifestTarget {
     pub dir: PathBuf,
     pub installed: bool,
     pub firefox: bool,
+    pub browser: &'static str,
 }
 
 /// Where each browser looks for native-messaging manifests, paired with a
@@ -281,19 +285,20 @@ pub fn manifest_targets(home: &std::path::Path) -> Vec<ManifestTarget> {
 
     let mut targets = Vec::new();
     let chromium = [
-        ("Google/Chrome", "Google Chrome.app"),
-        ("Chromium", "Chromium.app"),
-        ("Microsoft Edge", "Microsoft Edge.app"),
-        ("BraveSoftware/Brave-Browser", "Brave Browser.app"),
-        ("Vivaldi", "Vivaldi.app"),
+        ("Google/Chrome", "Google Chrome.app", "Chrome"),
+        ("Chromium", "Chromium.app", "Chromium"),
+        ("Microsoft Edge", "Microsoft Edge.app", "Edge"),
+        ("BraveSoftware/Brave-Browser", "Brave Browser.app", "Brave"),
+        ("Vivaldi", "Vivaldi.app", "Vivaldi"),
     ];
-    for (dir, bundle) in chromium {
+    for (dir, bundle, browser) in chromium {
         let profile = support.join(dir);
         let installed = profile.is_dir() || bundle_installed(bundle);
         targets.push(ManifestTarget {
             dir: profile.join("NativeMessagingHosts"),
             installed,
             firefox: false,
+            browser,
         });
     }
 
@@ -305,6 +310,7 @@ pub fn manifest_targets(home: &std::path::Path) -> Vec<ManifestTarget> {
         dir: support.join("Mozilla/NativeMessagingHosts"),
         installed,
         firefox: true,
+        browser: "Firefox",
     });
     targets
 }
@@ -313,18 +319,19 @@ pub fn manifest_targets(home: &std::path::Path) -> Vec<ManifestTarget> {
 pub fn manifest_targets(home: &std::path::Path) -> Vec<ManifestTarget> {
     let mut targets = Vec::new();
     let chromium = [
-        ".config/google-chrome",
-        ".config/chromium",
-        ".config/microsoft-edge",
-        ".config/BraveSoftware/Brave-Browser",
-        ".config/vivaldi",
+        (".config/google-chrome", "Chrome"),
+        (".config/chromium", "Chromium"),
+        (".config/microsoft-edge", "Edge"),
+        (".config/BraveSoftware/Brave-Browser", "Brave"),
+        (".config/vivaldi", "Vivaldi"),
     ];
-    for dir in chromium {
+    for (dir, browser) in chromium {
         let profile = home.join(dir);
         targets.push(ManifestTarget {
             dir: profile.join("NativeMessagingHosts"),
             installed: profile.is_dir(),
             firefox: false,
+            browser,
         });
     }
     let firefox = home.join(".mozilla");
@@ -332,6 +339,7 @@ pub fn manifest_targets(home: &std::path::Path) -> Vec<ManifestTarget> {
         dir: firefox.join("native-messaging-hosts"),
         installed: firefox.is_dir(),
         firefox: true,
+        browser: "Firefox",
     });
     targets
 }
@@ -427,6 +435,82 @@ pub fn remove_manifests() {
         return;
     };
     remove_manifests_in(&home);
+}
+
+#[derive(Serialize)]
+pub struct ManifestStatus {
+    pub browser: &'static str,
+    pub installed: bool,
+    pub path: String,
+    pub present: bool,
+    pub target_ok: bool,
+    pub target_path: String,
+    pub ours: bool,
+}
+
+/// What the settings page shows: which browsers have a manifest, whether it is
+/// still the one we wrote (KeePassXC writes the same host name and wins if it
+/// starts later), and whether it points at a helper binary that exists.
+pub fn manifest_status_in(home: &std::path::Path) -> Vec<ManifestStatus> {
+    manifest_targets(home)
+        .into_iter()
+        .filter(|target| target.installed)
+        .map(|target| {
+            let path = target.dir.join(format!("{}.json", HOST_NAME));
+            let present = std::fs::symlink_metadata(&path)
+                .map(|m| m.file_type().is_file())
+                .unwrap_or(false);
+            let body = std::fs::read_to_string(&path).unwrap_or_default();
+            let parsed = serde_json::from_str::<Value>(&body).ok();
+            let target_path = parsed
+                .as_ref()
+                .and_then(|v| v.get("path"))
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let ours = parsed
+                .as_ref()
+                .and_then(|v| v.get("description"))
+                .and_then(Value::as_str)
+                .map(|d| d == "KeeWeb Next browser integration")
+                .unwrap_or(false);
+            let target_ok = !target_path.is_empty()
+                && std::fs::symlink_metadata(&target_path)
+                    .map(|m| m.file_type().is_file())
+                    .unwrap_or(false);
+            ManifestStatus {
+                browser: target.browser,
+                installed: target.installed,
+                path: path.to_string_lossy().to_string(),
+                present,
+                target_ok,
+                target_path,
+                ours,
+            }
+        })
+        .collect()
+}
+
+/// The status the settings page renders, plus whether the loopback listener
+/// that the helper connects to is up.
+pub fn integration_status_in(home: &std::path::Path, listening: bool, enabled: bool) -> Value {
+    json!({
+        "enabled": enabled,
+        "listening": listening,
+        "manifests": manifest_status_in(home),
+    })
+}
+
+#[tauri::command]
+pub fn browser_integration_status(
+    state: tauri::State<'_, Arc<BrowserState>>,
+) -> Value {
+    let listening = state.listening.load(Ordering::Relaxed);
+    let enabled = state.enabled.load(Ordering::Relaxed);
+    let Some(home) = home_dir() else {
+        return integration_status_in(std::path::Path::new(""), listening, enabled);
+    };
+    integration_status_in(&home, listening, enabled)
 }
 
 pub fn remove_manifests_in(home: &std::path::Path) {
@@ -545,7 +629,39 @@ fn write_manifest(dir: &std::path::Path, manifest: &Value) {
 
 #[cfg(test)]
 mod tests {
-    use super::token_matches;
+    use super::{install_manifests_in, manifest_status_in, token_matches, HOST_NAME};
+
+    #[test]
+    fn status_reports_installed_and_missing_manifests() {
+        let home = std::env::temp_dir().join(format!("kw-status-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        #[cfg(not(target_os = "macos"))]
+        std::fs::create_dir_all(home.join(".mozilla")).unwrap();
+
+        let fake_host = home.join("keeweb-next-browser-host");
+        std::fs::write(&fake_host, b"#!/bin/sh\n").unwrap();
+        std::env::set_var("KEEWEB_NATIVE_HOST", &fake_host);
+
+        install_manifests_in(&home);
+        let status = manifest_status_in(&home);
+        assert!(!status.is_empty());
+        let firefox = status.iter().find(|s| s.browser == "Firefox").unwrap();
+        assert!(firefox.present && firefox.ours && firefox.target_ok);
+        assert!(firefox.path.ends_with(&format!("{}.json", HOST_NAME)));
+
+        // an app that is not ours has to be reported as foreign, not as missing
+        std::fs::write(
+            &firefox.path,
+            r#"{"name":"org.keepassxc.keepassxc_browser","path":"/usr/bin/keepassxc-proxy","type":"stdio","description":"KeePassXC"}"#,
+        )
+        .unwrap();
+        let status = manifest_status_in(&home);
+        let firefox = status.iter().find(|s| s.browser == "Firefox").unwrap();
+        assert!(firefox.present && !firefox.ours && !firefox.target_ok);
+
+        let _ = std::fs::remove_dir_all(&home);
+    }
 
     #[test]
     fn token_comparison_ignores_only_the_line_ending() {

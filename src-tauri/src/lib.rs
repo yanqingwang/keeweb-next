@@ -88,6 +88,11 @@ mod browser_bridge {
     #[tauri::command]
     pub fn set_browser_integration(_enabled: bool) {}
 
+    #[tauri::command]
+    pub fn browser_integration_status() -> serde_json::Value {
+        serde_json::json!({ "enabled": false, "listening": false, "manifests": [] })
+    }
+
     #[allow(dead_code)]
     fn _unused(_: Option<Value>) {}
 }
@@ -318,6 +323,7 @@ pub fn run() {
         hardware_crypto::hardware_crypto_delete_key,
         browser_bridge::browser_rpc_reply,
         browser_bridge::set_browser_integration,
+        browser_bridge::browser_integration_status,
         fs_ops::file_read,
         fs_ops::file_write,
         fs_ops::file_stat,

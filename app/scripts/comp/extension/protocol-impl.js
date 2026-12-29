@@ -53,6 +53,10 @@ const Errors = {
         message: Locale.extensionErrorUserRejected,
         code: '6'
     },
+    noMatches: {
+        message: Locale.extensionErrorNoMatches,
+        code: '1'
+    },
     // passkey codes are the ones KeePassXC-Browser expects, so the extension
     // can tell "nothing saved" from "the user said no"
     passkeyNoCredentials: {

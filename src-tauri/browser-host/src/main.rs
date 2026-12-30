@@ -52,24 +52,38 @@ fn main() {
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
     let mut output = std::io::stdout();
+    let mut persistent_socket = connect();
 
     while let Some(body) = read_message(&mut input) {
         let action = serde_json::from_slice::<serde_json::Value>(&body)
             .ok()
-            .and_then(|value| value.get("action").and_then(|a| a.as_str()).map(str::to_string))
+            .and_then(|value| {
+                value
+                    .get("action")
+                    .and_then(|a| a.as_str())
+                    .map(str::to_string)
+            })
             .unwrap_or_default();
 
-        let Some(mut socket) = connect() else {
+        let Some(socket) = persistent_socket.as_mut() else {
             let error = serde_json::json!({
                 "action": action,
                 "error": "KeeWeb Next is not running",
-                "errorCode": 0
+                "errorCode": 1
             });
             write_message(&mut output, error.to_string().as_bytes());
+            persistent_socket = connect();
             continue;
         };
 
         if socket.write_all(&body).is_err() || socket.write_all(b"\n").is_err() {
+            let error = serde_json::json!({
+                "action": action,
+                "error": "the app closed the connection",
+                "errorCode": 1
+            });
+            write_message(&mut output, error.to_string().as_bytes());
+            persistent_socket = connect();
             continue;
         }
         let _ = socket.flush();
@@ -81,9 +95,10 @@ fn main() {
             let error = serde_json::json!({
                 "action": action,
                 "error": "the app closed the connection",
-                "errorCode": 0
+                "errorCode": 1
             });
             write_message(&mut output, error.to_string().as_bytes());
+            persistent_socket = connect();
             continue;
         }
         write_message(&mut output, line.trim_end().as_bytes());

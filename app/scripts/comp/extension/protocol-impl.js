@@ -732,6 +732,12 @@ const ProtocolHandlers = {
         if (!Launcher) {
             // on web there can be only one connected client
             connectedClients.clear();
+        } else {
+            for (const [existingClientId, client] of connectedClients.entries()) {
+                if (client.connection.connectionId === connection.connectionId) {
+                    connectedClients.delete(existingClientId);
+                }
+            }
         }
 
         const keys = tweetnaclBox.keyPair();
@@ -1482,10 +1488,14 @@ const ProtocolImpl = {
     },
 
     errorToResponse(e, request) {
+        const errorCode = Number(e?.code);
         return {
             action: request?.action,
             error: e.message || 'Unknown error',
-            errorCode: e.code || 0
+            // KeepassXC-Browser only treats non-zero codes as an error
+            // response. A zero here leaves the extension's request pending
+            // forever, which looks like a dead Save/Allow button.
+            errorCode: Number.isFinite(errorCode) && errorCode !== 0 ? errorCode : 1
         };
     },
 

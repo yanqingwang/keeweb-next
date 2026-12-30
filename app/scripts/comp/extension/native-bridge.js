@@ -42,6 +42,14 @@ function start() {
             logger.error('Cannot deliver the reply', e);
         }
     });
+    window.__TAURI__.event.listen('browser-rpc-disconnected', (event) => {
+        const connectionId = event.payload?.connection_id;
+        if (connectionId === undefined || connectionId === null) {
+            return;
+        }
+        ProtocolImpl.deleteConnection(connectionId);
+        logger.debug('Native messaging connection closed', connectionId);
+    });
     logger.info('Native messaging bridge started');
 }
 

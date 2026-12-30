@@ -191,7 +191,7 @@ fn serve_connection(
             let body = json!({
                 "action": action,
                 "error": "browser integration is disabled in the app settings",
-                "errorCode": 0
+                "errorCode": 1
             });
             let text = serde_json::to_string(&body).unwrap_or_default();
             let _ = writer.write_all(text.as_bytes());
@@ -220,18 +220,18 @@ fn serve_connection(
             Ok(reply) => match (reply.result, reply.error) {
                 (Some(result), _) => result,
                 (None, Some(error)) => {
-                    json!({ "action": action, "error": error, "errorCode": 0 })
+                    json!({ "action": action, "error": error, "errorCode": 1 })
                 }
                 (None, None) => json!({
                     "action": action,
                     "error": "empty reply from the app",
-                    "errorCode": 0
+                    "errorCode": 1
                 }),
             },
             Err(_) => json!({
                 "action": action,
                 "error": "the app did not answer in time",
-                "errorCode": 0
+                "errorCode": 1
             }),
         };
         let body = serde_json::to_string(&response).unwrap_or_default();
@@ -239,6 +239,15 @@ fn serve_connection(
             break;
         }
         let _ = writer.flush();
+    }
+    if let Err(e) = app.emit(
+        "browser-rpc-disconnected",
+        json!({ "connection_id": connection_id }),
+    ) {
+        eprintln!(
+            "[browser-bridge] cannot notify the webview about a closed connection: {}",
+            e
+        );
     }
 }
 

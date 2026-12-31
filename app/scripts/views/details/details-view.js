@@ -849,8 +849,10 @@ class DetailsView extends View {
 
     moveToTrash() {
         const doMove = () => {
+            const file = this.model.file;
             this.model.moveToTrash();
             Events.emit('refresh');
+            this.saveDeletedEntry(file);
         };
         if (Features.isMobile) {
             Alerts.yesno({
@@ -880,9 +882,27 @@ class DetailsView extends View {
             hint: Locale.detDelFromTrashBodyHint,
             icon: 'minus-circle',
             success: () => {
+                const file = this.model.file;
                 this.model.deleteFromTrash();
                 Events.emit('refresh');
+                this.saveDeletedEntry(file);
             }
+        });
+    }
+
+    saveDeletedEntry(file) {
+        this.appModel.saveFileAfterMutation(file, (err) => {
+            if (!err) {
+                return;
+            }
+            const body =
+                typeof err === 'string'
+                    ? err
+                    : err.message || Locale.appSaveErrorBody || Locale.appSaveError;
+            Alerts.error({
+                header: Locale.appSaveError,
+                body
+            });
         });
     }
 

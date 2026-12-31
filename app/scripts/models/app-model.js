@@ -1183,6 +1183,23 @@ class AppModel {
         }
     }
 
+    saveFileAfterMutation(file, callback) {
+        if (!file) {
+            return callback && callback('File is not available');
+        }
+        if (!file.active) {
+            return callback && callback('File is closed');
+        }
+        if (file.syncing) {
+            file.once('change:syncing', () => {
+                this.saveFileAfterMutation(file, callback);
+            });
+            return;
+        }
+        file.setModified();
+        this.syncFile(file, null, callback);
+    }
+
     deleteAllCachedFiles() {
         for (const fileInfo of this.fileInfos) {
             if (fileInfo.storage && !fileInfo.modified) {

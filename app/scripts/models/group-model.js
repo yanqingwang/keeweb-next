@@ -120,9 +120,29 @@ class GroupModel extends MenuItemModel {
         });
     }
 
+    isInTrash() {
+        const trashUuid = this.file.db.meta.recycleBinUuid;
+        if (!trashUuid) {
+            return false;
+        }
+        for (let group = this; group; group = group.parentGroup) {
+            if (group.group.uuid.equals(trashUuid)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     matches(filter) {
+        const includeDisabled = !!(filter && filter.includeDisabled);
+        const selectedGroup = filter && filter.group && this.file.getGroup(filter.group);
+        const trashRequested =
+            !!(filter && filter.trash) || !!(selectedGroup && selectedGroup.isInTrash());
+        if (!includeDisabled && !trashRequested && this.isInTrash()) {
+            return false;
+        }
         return (
-            ((filter && filter.includeDisabled) ||
+            (includeDisabled ||
                 (this.group.enableSearching !== false &&
                     !this.group.uuid.equals(this.file.db.meta.entryTemplatesGroup))) &&
             (!filter || !filter.autoType || this.group.enableAutoType !== false)

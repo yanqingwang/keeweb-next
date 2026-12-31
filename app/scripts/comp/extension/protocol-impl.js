@@ -41,9 +41,6 @@ const ExtensionGroupNames = new Set(['KeePassXC-Browser Passwords', DefaultExten
 // a page with more matches than this needs the extension's own search anyway
 const KeePassXcEntryLimit = 30;
 
-// Actions whose payload is credential material: never echoed to the console
-const PasskeyActions = new Set(['passkeys-register', 'passkeys-get']);
-
 const Errors = {
     noOpenFiles: {
         message: Locale.extensionErrorNoOpenFiles,
@@ -90,6 +87,40 @@ const connectedClients = new Map();
 let logger;
 let appModel;
 let sendEvent;
+
+function sanitizeForLog(value, key = '') {
+    if (typeof value === 'string') {
+        if (
+            /password|passwd|pwd|privatekey|secret|token|credentialid|userhandle|challenge|message|nonce/i.test(
+                key
+            )
+        ) {
+            return '[REDACTED]';
+        }
+        if (/^(login|username|user)$/i.test(key)) {
+            return '[REDACTED]';
+        }
+        if (key.toLowerCase() === 'url') {
+            try {
+                return new URL(value).host;
+            } catch {
+                return '[invalid-url]';
+            }
+        }
+        return value;
+    }
+    if (Array.isArray(value)) {
+        return value.map((item) => sanitizeForLog(item));
+    }
+    if (value && typeof value === 'object') {
+        const result = {};
+        for (const [childKey, childValue] of Object.entries(value)) {
+            result[childKey] = sanitizeForLog(childValue, childKey);
+        }
+        return result;
+    }
+    return value;
+}
 
 function setupListeners() {
     Events.on('file-opened', () => {
@@ -148,11 +179,7 @@ function decryptRequest(request) {
     const json = new TextDecoder().decode(data);
     const payload = JSON.parse(json);
 
-    // credential ids, challenges and user handles are the lookup keys for a
-    // passkey; they do not belong in a developer console
-    if (payload && !PasskeyActions.has(payload.action)) {
-        logger.debug('Extension -> KeeWeb -> (decrypted)', payload);
-    }
+    logger.debug('Extension -> KeeWeb -> (decrypted)', sanitizeForLog(payload));
 
     if (!payload) {
         throw new Error('Empty request payload');
@@ -165,9 +192,7 @@ function decryptRequest(request) {
 }
 
 function encryptResponse(request, payload) {
-    if (!PasskeyActions.has(request.action)) {
-        logger.debug('KeeWeb -> Extension (decrypted)', payload);
-    }
+    logger.debug('KeeWeb -> Extension (decrypted)', sanitizeForLog(payload));
 
     const nonceBytes = kdbxweb.ByteUtils.base64ToBytes(request.nonce);
     incrementNonce(nonceBytes);
@@ -351,6 +376,45 @@ function getAvailableFiles(request) {
     }
 
     return files;
+}
+
+function getPersistedAutoSaveDestination(files) {
+    const saveConfig = RuntimeDataModel.extensionSaveConfig;
+    if (saveConfig?.askSave !== 'auto' || !saveConfig.fileId || !saveConfig.groupId) {
+        return null;
+    }
+    const file = files.find((candidate) => candidate.id === saveConfig.fileId && candidate.active);
+    const group = file?.getGroup(saveConfig.groupId);
+    if (!group) {
+        return null;
+    }
+    return { file, group };
+}
+
+function restorePersistedSavePermissions(client, files) {
+    if (client.permissions?.askSave === 'auto' && client.permissions.saveTo) {
+        return;
+    }
+    const destination = getPersistedAutoSaveDestination(files);
+    if (!destination) {
+        return;
+    }
+    client.permissions.askSave = 'auto';
+    client.permissions.saveTo = {
+        fileId: destination.file.id,
+        groupId: destination.group.id
+    };
+}
+
+function saveEntryMutation(file) {
+    return new Promise((resolve) => {
+        appModel.saveFileAfterMutation(file, resolve);
+    }).then((error) => {
+        if (!error) {
+            return;
+        }
+        throw error instanceof Error ? error : new Error(error?.message || String(error));
+    });
 }
 
 function getVersion(request) {
@@ -1090,7 +1154,8 @@ const ProtocolHandlers = {
                 [PasskeyField.FLAG_BE]: '1',
                 [PasskeyField.FLAG_BS]: '1'
             };
-            appModel.createNewEntryWithFields(group, entryFields);
+            const newPasskeyEntry = appModel.createNewEntryWithFields(group, entryFields);
+            await saveEntryMutation(newPasskeyEntry?.file || group.file);
 
             client.stats.passwordsWritten++;
 
@@ -1185,8 +1250,6 @@ const ProtocolHandlers = {
         const payload = decryptRequest(request);
         await checkContentRequestPermissions(request);
 
-        focusKeeWeb();
-
         if (!payload.url) {
             throw new Error('Empty url');
         }
@@ -1194,9 +1257,9 @@ const ProtocolHandlers = {
 
         const files = getAvailableFiles(request);
         const client = getClient(request);
+        restorePersistedSavePermissions(client, files);
 
         let selectedGroup;
-
         let entryToUpdate;
         if (payload.uuid) {
             for (const file of files) {
@@ -1224,11 +1287,21 @@ const ProtocolHandlers = {
         }
 
         if (client.permissions.askSave === 'auto' && client.permissions.saveTo && !selectedGroup) {
-            const file = files.find((f) => f.id === client.permissions.saveTo.fileId);
-            selectedGroup = file?.getGroup(client.permissions.saveTo.groupId);
+            const autoSaveFile = files.find((f) => f.id === client.permissions.saveTo.fileId);
+            selectedGroup = autoSaveFile?.getGroup(client.permissions.saveTo.groupId);
+            if (!selectedGroup) {
+                client.permissions.askSave = 'always';
+                delete client.permissions.saveTo;
+            }
         }
 
-        if (client.permissions.askSave !== 'auto' || !selectedGroup) {
+        const showSavePrompt = entryToUpdate
+            ? false
+            : client.permissions.askSave !== 'auto' || !selectedGroup;
+
+        if (showSavePrompt) {
+            focusKeeWeb();
+
             if (!selectedGroup && RuntimeDataModel.extensionSaveConfig) {
                 const file = files.find(
                     (f) => f.id === RuntimeDataModel.extensionSaveConfig.fileId
@@ -1316,15 +1389,20 @@ const ProtocolHandlers = {
             URL: payload.url
         };
 
+        let targetFile;
         if (entryToUpdate) {
+            targetFile = entryToUpdate.file;
             for (const [field, value] of Object.entries(entryFields)) {
                 if (value) {
                     entryToUpdate.setField(field, value);
                 }
             }
         } else {
-            appModel.createNewEntryWithFields(selectedGroup, entryFields);
+            const newEntry = appModel.createNewEntryWithFields(selectedGroup, entryFields);
+            targetFile = newEntry?.file || selectedGroup.file;
         }
+
+        await saveEntryMutation(targetFile);
 
         client.stats.passwordsWritten++;
 
@@ -1333,6 +1411,7 @@ const ProtocolHandlers = {
 
         return encryptResponse(request, {
             success: 'true',
+            error: '',
             version: getVersion(request),
             count: null,
             entries: null,
@@ -1482,8 +1561,8 @@ const ProtocolImpl = {
 
     setClientPermissions(clientId, permissions) {
         const client = connectedClients.get(clientId);
-        if (client?.permissions) {
-            client.permissions = { ...client.permissions, ...permissions };
+        if (client) {
+            client.permissions = { ...(client.permissions || {}), ...permissions };
         }
     },
 

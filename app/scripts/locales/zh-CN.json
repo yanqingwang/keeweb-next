@@ -769,7 +769,7 @@
   "extensionNewGroupFile": "该组将被创建到：",
   "extensionSaveEntryHeader": "保存密码",
   "extensionSaveEntryBody": "{}正在尝试保存密码，是否允许？",
-  "extensionSaveEntryAuto": "在此会话中自动保存其他密码",
+  "extensionSaveEntryAuto": "以后自动保存新条目到所选分组，不再询问",
   "extensionSaveEntryNewGroup": "新组",
   "extensionSelectPasswordFor": "为{}选择密码",
   "selectEntryHeader": "选择条目",

@@ -52,7 +52,10 @@ class SettingsBrowserView extends View {
                     ...session,
                     fileAccess,
                     noFileAccess: fileAccess && !fileAccess.some((f) => f.checked),
-                    showAskSave: session.permissions?.askSave !== undefined,
+                    askSaveSetting:
+                        session.permissions?.askSave ||
+                        RuntimeDataModel.extensionSaveConfig?.askSave ||
+                        'always',
                     native: session.appName === 'native messaging',
                     connectedDate: DateFormat.dtStr(session.connectedDate)
                 };
@@ -240,6 +243,10 @@ class SettingsBrowserView extends View {
         const askSave = e.target.value;
 
         BrowserExtensionConnector.setClientPermissions(clientId, { askSave });
+        RuntimeDataModel.extensionSaveConfig = {
+            ...(RuntimeDataModel.extensionSaveConfig || {}),
+            askSave
+        };
     }
 
     changeSessionFileAccess(e) {

@@ -769,7 +769,7 @@
   "extensionNewGroupFile": "此群組將會在此處建立：",
   "extensionSaveEntryHeader": "儲存密碼",
   "extensionSaveEntryBody": "{} 正嘗試儲存密碼，允許這行為？",
-  "extensionSaveEntryAuto": "在此工作階段中自動儲存其他密碼",
+  "extensionSaveEntryAuto": "此後自動儲存新條目到所選分組，不再詢問",
   "extensionSaveEntryNewGroup": "新群組",
   "extensionSelectPasswordFor": "為 {} 選擇密碼",
   "selectEntryHeader": "選擇紀錄",

@@ -769,7 +769,7 @@
   "extensionNewGroupFile": "This group will be created in:",
   "extensionSaveEntryHeader": "Save password",
   "extensionSaveEntryBody": "{} is trying to save a password. Allow this?",
-  "extensionSaveEntryAuto": "Save other passwords automatically in this session",
+  "extensionSaveEntryAuto": "Save new entries to the selected group automatically",
   "extensionSaveEntryNewGroup": "new group",
   "extensionSelectPasswordFor": "Select a password for {}",
   "selectEntryHeader": "Select entry",

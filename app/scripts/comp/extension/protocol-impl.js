@@ -650,9 +650,7 @@ function getHumanReadableExtensionName(client) {
         : client.connection.extensionName;
     // native-messaging clients carry the host name so prompts coming from
     // several computers can be told apart
-    return client.connection.deviceName
-        ? `${client.connection.deviceName} / ${name}`
-        : name;
+    return client.connection.deviceName ? `${client.connection.deviceName} / ${name}` : name;
 }
 
 function focusKeeWeb() {

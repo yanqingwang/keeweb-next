@@ -13,11 +13,12 @@ const logger = new Logger('native-bridge');
 
 let started = false;
 
-function connectionFor(connectionId) {
+function connectionFor(connectionId, deviceName) {
     return {
         connectionId,
         extensionName: 'KeePassXC-Browser',
-        appName: 'native messaging'
+        appName: 'native messaging',
+        deviceName
     };
 }
 
@@ -27,11 +28,14 @@ function start() {
     }
     started = true;
     window.__TAURI__.event.listen('browser-rpc', async (event) => {
-        const { id, connection_id: connectionId, request } = event.payload;
+        const { id, connection_id: connectionId, device_name: deviceName, request } = event.payload;
         let result = null;
         let error = null;
         try {
-            result = await ProtocolImpl.handleRequest(request, connectionFor(connectionId));
+            result = await ProtocolImpl.handleRequest(
+                request,
+                connectionFor(connectionId, deviceName)
+            );
         } catch (e) {
             error = e && e.message ? e.message : String(e);
             logger.error('Request failed', request && request.action, error);

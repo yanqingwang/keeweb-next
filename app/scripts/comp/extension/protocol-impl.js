@@ -645,9 +645,14 @@ function isKeePassXcBrowser(request) {
 }
 
 function getHumanReadableExtensionName(client) {
-    return client.connection.appName
+    const name = client.connection.appName
         ? `${client.connection.extensionName} (${client.connection.appName})`
         : client.connection.extensionName;
+    // native-messaging clients carry the host name so prompts coming from
+    // several computers can be told apart
+    return client.connection.deviceName
+        ? `${client.connection.deviceName} / ${name}`
+        : name;
 }
 
 function focusKeeWeb() {

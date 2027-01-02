@@ -56,6 +56,7 @@ fn token_matches(received: &str, expected: &str) -> bool {
 pub struct BrowserRpcCall {
     pub id: u64,
     pub connection_id: u64,
+    pub device_name: String,
     pub request: Value,
 }
 
@@ -210,6 +211,7 @@ fn serve_connection(
         let call = BrowserRpcCall {
             id,
             connection_id,
+            device_name: device_name(),
             request,
         };
         if let Err(e) = app.emit("browser-rpc", call) {
@@ -334,8 +336,10 @@ pub fn manifest_targets(home: &std::path::Path) -> Vec<ManifestTarget> {
         (".config/BraveSoftware/Brave-Browser", "Brave"),
         (".config/vivaldi", "Vivaldi"),
     ];
+    let mut covered = Vec::new();
     for (dir, browser) in chromium {
         let profile = home.join(dir);
+        covered.push(profile.clone());
         targets.push(ManifestTarget {
             dir: profile.join("NativeMessagingHosts"),
             installed: profile.is_dir(),
@@ -350,6 +354,28 @@ pub fn manifest_targets(home: &std::path::Path) -> Vec<ManifestTarget> {
         firefox: true,
         browser: "Firefox",
     });
+
+    // Chromium reads manifests from the user-data dir it was started with, and
+    // custom --user-data-dir installations (an automation profile, a second
+    // Chrome install) live outside the fixed list above. Anything under
+    // ~/.config holding a Default profile is treated as such a user-data dir.
+    let config = home.join(".config");
+    if let Ok(entries) = std::fs::read_dir(&config) {
+        let mut found: Vec<_> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|dir| dir.is_dir() && dir.join("Default").is_dir() && !covered.contains(dir))
+            .collect();
+        found.sort();
+        for dir in found {
+            targets.push(ManifestTarget {
+                dir: dir.join("NativeMessagingHosts"),
+                installed: true,
+                firefox: false,
+                browser: "Chrome",
+            });
+        }
+    }
     targets
 }
 
@@ -359,6 +385,26 @@ fn home_dir() -> Option<PathBuf> {
     #[cfg(not(target_os = "windows"))]
     let home = std::env::var_os("HOME");
     home.map(PathBuf::from)
+}
+
+/// Host name of this machine, shown before the browser name so connection
+/// prompts from several computers can be told apart.
+fn device_name() -> String {
+    if let Ok(name) = std::env::var("HOSTNAME") {
+        if !name.is_empty() {
+            return name;
+        }
+    }
+    #[cfg(unix)]
+    for path in ["/proc/sys/kernel/hostname", "/etc/hostname"] {
+        if let Ok(name) = std::fs::read_to_string(path) {
+            let name = name.trim();
+            if !name.is_empty() {
+                return name.to_string();
+            }
+        }
+    }
+    "localhost".to_string()
 }
 
 pub fn install_manifests() {

@@ -16,8 +16,18 @@ sha256sums=('SKIP')
 # tmpfs, and the build needs several GB. Shared across builds.
 _cargo_target="${CARGO_TARGET_DIR:-$HOME/.cache/keeweb-next-target}"
 
+# The eslint grunt task resolves plugins against the nearest node_modules.
+# When makepkg is run from inside another checkout of this repo, the
+# extracted source's node_modules is shadowed by the outer repo's, so the
+# outer .eslintrc and node_modules get picked up and prettier conflicts.
+# Building from a copy outside the repo tree avoids that.
+_buildroot="${TMPDIR:-/tmp}/keeweb-next-build-$USER"
+
 build() {
-    cd "$pkgname"
+    rm -rf "$_buildroot"
+    mkdir -p "$_buildroot"
+    cp -a "$pkgname" "$_buildroot/src"
+    cd "$_buildroot/src"
 
     npm_config_userconfig=/dev/null \
     npm_config_allow_git=all \
@@ -30,7 +40,7 @@ build() {
 }
 
 package() {
-    cd "$pkgname"
+    cd "$_buildroot/src"
 
     # the binary embeds the web assets (frontendDist); the dist copy is kept
     # for the browser mode (keeweb-next-browser)

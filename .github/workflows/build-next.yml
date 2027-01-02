@@ -111,6 +111,22 @@ jobs:
           cp packaging/arch/PKGBUILD packaging/arch/keeweb-next.desktop "$GITHUB_WORKSPACE/pkgbuild/"
           chown -R builder: "$GITHUB_WORKSPACE/pkgout" "$GITHUB_WORKSPACE/pkgbuild"
           su builder -c 'cd "$GITHUB_WORKSPACE/pkgbuild" && makepkg --noconfirm --nodeps'
+      - name: Build binary package (AUR keeweb-next-bin)
+        env:
+          PKGDEST: ${{ github.workspace }}/pkgout
+          PKGVER: ${{ github.ref_name }}
+        run: |
+          ver="${PKGVER#v}"
+          mkdir -p "$GITHUB_WORKSPACE/pkgbuild-bin"
+          cp packaging/arch/bin/PKGBUILD "$GITHUB_WORKSPACE/pkgbuild-bin/"
+          sed -i "s/^pkgver=.*/pkgver=$ver/" "$GITHUB_WORKSPACE/pkgbuild-bin/PKGBUILD"
+          src=$(awk -F"'" '/^sha256sums=/ {print $2; exit}' "$GITHUB_WORKSPACE/pkgbuild-bin/PKGBUILD")
+          rel=$(awk -F"'" '/^source=/ {split($2,a,"-"); print a[4]}' "$GITHUB_WORKSPACE/pkgbuild-bin/PKGBUILD")
+          cp "pkgout/keeweb-next-${ver}-${rel}-x86_64.pkg.tar.zst" "$GITHUB_WORKSPACE/pkgbuild-bin/"
+          got=$(sha256sum "pkgout/keeweb-next-${ver}-${rel}-x86_64.pkg.tar.zst" | cut -d' ' -f1)
+          sed -i "s/^sha256sums=.*/sha256sums=('$got')/" "$GITHUB_WORKSPACE/pkgbuild-bin/PKGBUILD"
+          chown -R builder: "$GITHUB_WORKSPACE/pkgbuild-bin"
+          su builder -c 'cd "$GITHUB_WORKSPACE/pkgbuild-bin" && makepkg --noconfirm --nodeps'
       - uses: actions/upload-artifact@v7
         with:
           name: keeweb-next-arch

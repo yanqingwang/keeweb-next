@@ -1,0 +1,24 @@
+# Maintainer: yanqingwang
+pkgname=keeweb-next-bin
+pkgver=0.1.4
+pkgrel=1
+pkgdesc='KeeWeb as a web app, with an optional Tauri webview shell (WebDAV without CORS limits) - binary release'
+arch=('x86_64')
+url='https://github.com/yanqingwang/keeweb-next'
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3')
+provides=('keeweb-next')
+conflicts=('keeweb-next')
+source=("keeweb-next-${pkgver}-${pkgrel}-x86_64.pkg.tar.zst::https://github.com/yanqingwang/keeweb-next/releases/download/v${pkgver}/keeweb-next-${pkgver}-${pkgrel}-x86_64.pkg.tar.zst")
+sha256sums=('920f992984f458724669b3ef6aae652e2970f97f490672ef66ab12ece8434efd')
+
+package() {
+    # Reuse the official Arch package built by CI; strip its metadata so only
+    # this package's own .PKGINFO/.BUILDINFO/.MTREE are shipped.
+    bsdtar -xf "$srcdir/keeweb-next-${pkgver}-${pkgrel}-x86_64.pkg.tar.zst" \
+        -C "$pkgdir" --exclude='.PKGINFO' --exclude='.BUILDINFO' --exclude='.MTREE' \
+        --exclude='usr/share/licenses' usr/
+    install -d "$pkgdir/usr/share/licenses/$pkgname"
+    bsdtar -xOf "$srcdir/keeweb-next-${pkgver}-${pkgrel}-x86_64.pkg.tar.zst" \
+        usr/share/licenses/keeweb-next/LICENSE > "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

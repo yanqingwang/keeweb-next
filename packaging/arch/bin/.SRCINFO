@@ -1,0 +1,15 @@
+pkgbase = keeweb-next-bin
+	pkgdesc = KeeWeb as a web app, with an optional Tauri webview shell (WebDAV without CORS limits) - binary release
+	pkgver = 0.1.4
+	pkgrel = 1
+	url = https://github.com/yanqingwang/keeweb-next
+	arch = x86_64
+	license = MIT
+	depends = webkit2gtk-4.1
+	depends = gtk3
+	provides = keeweb-next
+	conflicts = keeweb-next
+	source = keeweb-next-0.1.4-1-x86_64.pkg.tar.zst::https://github.com/yanqingwang/keeweb-next/releases/download/v0.1.4/keeweb-next-0.1.4-1-x86_64.pkg.tar.zst
+	sha256sums = 920f992984f458724669b3ef6aae652e2970f97f490672ef66ab12ece8434efd
+
+pkgname = keeweb-next-bin

@@ -101,29 +101,50 @@ jobs:
       - name: Install build dependencies
         run: pacman -Syu --noconfirm git nodejs npm rust clang cmake ninja pkgconf webkit2gtk-4.1 gtk3
       - name: Build package
-        # PKGBUILD clones the fork's master; build() copies the source out of
-        # the checkout tree so eslint never resolves an outer repo's config
+        # Pin the PKGBUILD source to the exact CI commit instead of cloning
+        # master, so tag builds package the tagged tree. build() copies the
+        # source out of the checkout tree so eslint never resolves an outer
+        # repo's config.
         env:
           PKGDEST: ${{ github.workspace }}/pkgout
         run: |
           useradd -m builder
           mkdir -p "$PKGDEST" "$GITHUB_WORKSPACE/pkgbuild"
           cp packaging/arch/PKGBUILD packaging/arch/keeweb-next.desktop "$GITHUB_WORKSPACE/pkgbuild/"
-          chown -R builder: "$GITHUB_WORKSPACE/pkgout" "$GITHUB_WORKSPACE/pkgbuild"
+          sed -i "s|^source=.*|source=(\"\$pkgname::git+file://$GITHUB_WORKSPACE#commit=$GITHUB_SHA\")|" \
+              "$GITHUB_WORKSPACE/pkgbuild/PKGBUILD"
+          chown -R builder: "$GITHUB_WORKSPACE"
+          su builder -c 'git config --global protocol.file.allow always'
           su builder -c 'cd "$GITHUB_WORKSPACE/pkgbuild" && makepkg --noconfirm --nodeps'
       - name: Build binary package (AUR keeweb-next-bin)
+        # Only tag builds correspond to a published GitHub release that the
+        # -bin PKGBUILD's source URL can download from.
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           PKGDEST: ${{ github.workspace }}/pkgout
           PKGVER: ${{ github.ref_name }}
         run: |
+          set -e
           ver="${PKGVER#v}"
+          # Read pkgver/pkgrel from the PKGBUILDs instead of parsing source=().
+          (
+            unset pkgver pkgrel
+            source packaging/arch/PKGBUILD
+            echo "src_pkgver=$pkgver src_pkgrel=$pkgrel" > "$RUNNER_TEMP/versions.env"
+          )
+          (
+            unset pkgver pkgrel
+            source packaging/arch/bin/PKGBUILD
+            echo "bin_pkgver=$pkgver bin_pkgrel=$pkgrel" >> "$RUNNER_TEMP/versions.env"
+          )
+          . "$RUNNER_TEMP/versions.env"
+          test "$src_pkgver" = "$ver"
+          test "$bin_pkgver" = "$ver"
+          srcpkg="keeweb-next-${src_pkgver}-${src_pkgrel}-x86_64.pkg.tar.zst"
           mkdir -p "$GITHUB_WORKSPACE/pkgbuild-bin"
           cp packaging/arch/bin/PKGBUILD "$GITHUB_WORKSPACE/pkgbuild-bin/"
-          sed -i "s/^pkgver=.*/pkgver=$ver/" "$GITHUB_WORKSPACE/pkgbuild-bin/PKGBUILD"
-          src=$(awk -F"'" '/^sha256sums=/ {print $2; exit}' "$GITHUB_WORKSPACE/pkgbuild-bin/PKGBUILD")
-          rel=$(awk -F"'" '/^source=/ {split($2,a,"-"); print a[4]}' "$GITHUB_WORKSPACE/pkgbuild-bin/PKGBUILD")
-          cp "pkgout/keeweb-next-${ver}-${rel}-x86_64.pkg.tar.zst" "$GITHUB_WORKSPACE/pkgbuild-bin/"
-          got=$(sha256sum "pkgout/keeweb-next-${ver}-${rel}-x86_64.pkg.tar.zst" | cut -d' ' -f1)
+          cp "pkgout/$srcpkg" "$GITHUB_WORKSPACE/pkgbuild-bin/"
+          got=$(sha256sum "pkgout/$srcpkg" | cut -d' ' -f1)
           sed -i "s/^sha256sums=.*/sha256sums=('$got')/" "$GITHUB_WORKSPACE/pkgbuild-bin/PKGBUILD"
           chown -R builder: "$GITHUB_WORKSPACE/pkgbuild-bin"
           su builder -c 'cd "$GITHUB_WORKSPACE/pkgbuild-bin" && makepkg --noconfirm --nodeps'
@@ -138,10 +159,12 @@ jobs:
   release:
     name: GitHub release
     needs: [web, shell, arch]
-    # Tags publish the web, Linux and Windows downloads built in this run.
+    # Tags publish the web, Linux, Windows and Arch downloads built in this run.
     if: >-
-      always() && startsWith(github.ref, 'refs/tags/v') &&
-      needs.web.result == 'success'
+      startsWith(github.ref, 'refs/tags/v') &&
+      needs.web.result == 'success' &&
+      needs.shell.result == 'success' &&
+      needs.arch.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write

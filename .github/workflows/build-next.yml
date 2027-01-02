@@ -111,10 +111,11 @@ jobs:
           PKGDEST: ${{ github.workspace }}/pkgout
         run: |
           useradd -m builder
-          mkdir -p "$PKGDEST" "$GITHUB_WORKSPACE/pkgbuild/keeweb-next"
+          # makepkg's srcdir is $startdir/src; the source tree must land there
+          mkdir -p "$PKGDEST" "$GITHUB_WORKSPACE/pkgbuild/src/keeweb-next"
           (cd "$GITHUB_WORKSPACE" &&
             tar --exclude='./.git' --exclude='./pkgbuild' --exclude='./pkgout' -cf - .) |
-            tar -xf - -C "$GITHUB_WORKSPACE/pkgbuild/keeweb-next"
+            tar -xf - -C "$GITHUB_WORKSPACE/pkgbuild/src/keeweb-next"
           cp packaging/arch/PKGBUILD packaging/arch/keeweb-next.desktop "$GITHUB_WORKSPACE/pkgbuild/"
           sed -i -e 's|^source=.*|source=()|' \
                  -e 's|^sha256sums=.*|sha256sums=()|' \

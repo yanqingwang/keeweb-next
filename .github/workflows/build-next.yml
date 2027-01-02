@@ -101,20 +101,22 @@ jobs:
       - name: Install build dependencies
         run: pacman -Syu --noconfirm git nodejs npm rust clang cmake ninja pkgconf webkit2gtk-4.1 gtk3
       - name: Build package
-        # Pin the PKGBUILD source to the exact CI commit instead of cloning
-        # master, so tag builds package the tagged tree. build() copies the
-        # source out of the checkout tree so eslint never resolves an outer
-        # repo's config.
+        # Package the exact CI commit: export a source tarball from the
+        # checkout and point the PKGBUILD source at it (the AUR git URL stays
+        # for real makepkg use). build() copies the source out of the checkout
+        # tree so eslint never resolves an outer repo's config.
         env:
           PKGDEST: ${{ github.workspace }}/pkgout
         run: |
           useradd -m builder
           mkdir -p "$PKGDEST" "$GITHUB_WORKSPACE/pkgbuild"
+          git -C "$GITHUB_WORKSPACE" archive --prefix=keeweb-next/ HEAD |
+            gzip > "$GITHUB_WORKSPACE/pkgbuild/keeweb-next-src.tar.gz"
           cp packaging/arch/PKGBUILD packaging/arch/keeweb-next.desktop "$GITHUB_WORKSPACE/pkgbuild/"
-          sed -i "s|^source=.*|source=(\"\$pkgname::git+file://$GITHUB_WORKSPACE#commit=$GITHUB_SHA\")|" \
+          sed -i -e 's|^source=.*|source=("keeweb-next-src.tar.gz")|' \
+                 -e 's|^sha256sums=.*|sha256sums=("SKIP")|' \
               "$GITHUB_WORKSPACE/pkgbuild/PKGBUILD"
-          chown -R builder: "$GITHUB_WORKSPACE"
-          su builder -c 'git config --global protocol.file.allow always'
+          chown -R builder: "$GITHUB_WORKSPACE/pkgout" "$GITHUB_WORKSPACE/pkgbuild"
           su builder -c 'cd "$GITHUB_WORKSPACE/pkgbuild" && makepkg --noconfirm --nodeps'
       - name: Build binary package (AUR keeweb-next-bin)
         # Only tag builds correspond to a published GitHub release that the

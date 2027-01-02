@@ -33,7 +33,10 @@ build() {
     npm_config_allow_git=all \
     npm_config_allow_remote=all \
         npm ci --allow-git=all --allow-remote=all
-    npm run build:web
+    # grunt requires a commit sha; git sources have one, tarball sources (CI)
+    # do not, so fall back to the pkgver
+    npm run build:web -- \
+        --commit-sha="$(git rev-parse --short HEAD 2>/dev/null || echo "$pkgver")"
 
     cd src-tauri
     CARGO_TARGET_DIR="$_cargo_target" cargo build --release

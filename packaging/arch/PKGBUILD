@@ -37,6 +37,8 @@ build() {
 
     cd src-tauri
     CARGO_TARGET_DIR="$_cargo_target" cargo build --release
+    CARGO_TARGET_DIR="$_cargo_target" cargo build --release \
+        --manifest-path browser-host/Cargo.toml --bin keeweb-next-browser-host
 }
 
 package() {
